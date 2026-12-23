@@ -818,60 +818,72 @@ async function sendMessage() {
       }),
     });
 
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error?.message || err.error || `HTTP ${response.status}`);
+    const contentType = response.headers.get("content-type") || "";
+let fullText = "";
+
+if (contentType.includes("application/json")) {
+  const data = await response.json();
+  fullText =
+    data.text ??
+    data.response ??
+    data.content ??
+    data.message ??
+    data.choices?.[0]?.message?.content ??
+    "";
+} else if (response.body) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let isSse = contentType.includes("text/event-stream");
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const chunkText = decoder.decode(value, { stream: true });
+
+    if (!isSse && chunkText.includes("data: ")) {
+      isSse = true;
     }
 
-    const contentType = response.headers.get("content-type") || "";
-    let fullText = "";
+    if (!isSse) {
+      fullText += chunkText;
+      renderFormattedText(aiBubble, removeThinkingBlocks(fullText));
+      messagesList.scrollTop = messagesList.scrollHeight;
+      continue;
+    }
 
-    if (contentType.includes("application/json")) {
-      const data = await response.json();
-      fullText =
-        data.text ||
-        data.response ||
-        data.content ||
-        data.message ||
-        data.choices?.[0]?.message?.content ||
-        "";
-    } else if (response.body) {
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
+    buffer += chunkText;
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith("data:")) continue;
-          const data = trimmed.slice(5).trim();
-          if (data === "[DONE]") continue;
-          try {
-            const parsed = JSON.parse(data);
-            const delta =
-              parsed?.choices?.[0]?.delta?.content ??
-              parsed?.choices?.[0]?.message?.content ??
-              parsed?.content ??
-              parsed?.text ??
-              "";
-            if (typeof delta === "string") {
-              fullText += delta;
-              renderFormattedText(aiBubble, removeThinkingBlocks(fullText));
-            }
-          } catch {
-            // Skip non-JSON SSE lines
-          }
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(payload);
+        const delta =
+          parsed?.choices?.[0]?.delta?.content ??
+          parsed?.choices?.[0]?.message?.content ??
+          parsed?.content ??
+          parsed?.text ??
+          "";
+        if (typeof delta === "string") {
+          fullText += delta;
+          renderFormattedText(aiBubble, removeThinkingBlocks(fullText));
         }
+      } catch {
+        fullText += payload;
       }
     }
+  }
 
-    const cleanFinal = removeThinkingBlocks(fullText);
+  const tail = decoder.decode();
+  if (tail && !isSse) {
+    fullText += tail;
+  }
+}
     if (!cleanFinal) throw new Error("AI returned an empty response.");
 
     // Smoothly finish rendering without double-intervals

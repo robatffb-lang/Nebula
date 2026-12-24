@@ -800,9 +800,34 @@ async function sendMessage() {
   );
 
   try {
+    const response = await fetch(API_ENDPOINT, {
+      method: "POST",
+      signal: currentAbortController.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are Nebula, a helpful AI assistant capable of analyzing text and images directly. Answer accurately and concisely.",
+          },
+          ...conversationHistory,
+        ],
+        model: hasImage ? "vision" : activeModel,
+        modifiers: Array.from(activeModifiers),
+      }),
+    });
+
     if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error?.message || err.error || `HTTP ${response.status}`);
+      const errText = await response.text().catch(() => "");
+      let errMsg = `HTTP ${response.status}`;
+      try {
+        const errJson = JSON.parse(errText);
+        errMsg = errJson.error?.message || errJson.error || errMsg;
+      } catch {
+        if (errText) errMsg = `${errMsg}: ${errText.slice(0, 200)}`;
+      }
+      throw new Error(errMsg);
     }
 
     const contentType = response.headers.get("content-type") || "";
@@ -815,6 +840,7 @@ async function sendMessage() {
         data.response ??
         data.content ??
         data.message ??
+        data.choices?.[0]?.message?.content ??
         data.error ??
         "";
     } else {
@@ -840,7 +866,7 @@ async function sendMessage() {
       aiBubble.textContent = "Generation stopped.";
     } else {
       console.error(error);
-      aiBubble.textContent = "❌ Sorry, something went wrong.";
+      aiBubble.textContent = `❌ ${error.message || "Sorry, something went wrong."}`;
     }
   } finally {
     currentAbortController = null;

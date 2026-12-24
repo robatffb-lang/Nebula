@@ -583,6 +583,136 @@ async function typeWriterRender(container, fullText, signal) {
   return fullText;
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderInlineMarkdown(text) {
+  return String(text || "")
+    .replace(/`([^`\n]+)`/g, (_, code) => `<code>${escapeHtml(code)}</code>`)
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+}
+
+function renderMarkdownTables(markdown) {
+  const lines = String(markdown || "").split("\n");
+  const out = [];
+  let i = 0;
+
+  const isRow = (line) => /^\s*\|.*\|\s*$/.test(line);
+  const isSep = (line) =>
+    /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  const splitCells = (line) =>
+    line
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim());
+
+  while (i < lines.length) {
+    if (i + 1 < lines.length && isRow(lines[i]) && isSep(lines[i + 1])) {
+      const headers = splitCells(lines[i]);
+      i += 2;
+
+      const bodyRows = [];
+      while (i < lines.length && isRow(lines[i])) {
+        bodyRows.push(splitCells(lines[i]));
+        i++;
+      }
+
+      const thead =
+        "<thead><tr>" +
+        headers.map((h) => `<th>${renderInlineMarkdown(h)}</th>`).join("") +
+        "</tr></thead>";
+
+      const tbody =
+        "<tbody>" +
+        bodyRows
+          .map(
+            (row) =>
+              "<tr>" +
+              headers
+                .map((_, idx) => `<td>${renderInlineMarkdown(row[idx] ?? "")}</td>`)
+                .join("") +
+              "</tr>"
+          )
+          .join("") +
+        "</tbody>";
+
+      out.push(`<div class="table-wrap"><table>${thead}${tbody}</table></div>`);
+      continue;
+    }
+
+    out.push(lines[i]);
+    i++;
+  }
+
+  return out.join("\n");
+}
+
+function parseMarkdown(raw) {
+  let text = String(raw || "").replace(/\r\n?/g, "\n");
+
+  // 1. 先抽代码块，避免里面的 |、*、空行破坏表格和段落
+  const codeBlocks = [];
+  text = text.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codeBlocks.length;
+    const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
+    codeBlocks.push(`<pre><code${cls}>${escapeHtml(code.trim())}</code></pre>`);
+    return `@@CODEBLOCK_${idx}@@`;
+  });
+
+  // 2. 渲染表格
+  text = renderMarkdownTables(text);
+
+  // 3. 按块切分（标题、列表、表格、代码块、普通段落）
+  const blocks = text.split(/\n{2,}/).map((block) => {
+    const trimmed = block.trim();
+    if (!trimmed) return "";
+
+    if (/^@@CODEBLOCK_\d+@@$/.test(trimmed)) {
+      return trimmed;
+    }
+
+    if (trimmed.startsWith('<div class="table-wrap">')) {
+      return trimmed;
+    }
+
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch && !trimmed.includes("\n")) {
+      const level = headingMatch[1].length;
+      return `<h${level}>${renderInlineMarkdown(headingMatch[2])}</h${level}>`;
+    }
+
+    const lines = trimmed.split("\n");
+    if (lines.every((l) => /^\s*[-*+]\s+/.test(l))) {
+      const items = lines
+        .map((l) => `<li>${renderInlineMarkdown(l.replace(/^\s*[-*+]\s+/, ""))}</li>`)
+        .join("");
+      return `<ul>${items}</ul>`;
+    }
+
+    return `<p>${lines.map((l) => renderInlineMarkdown(l)).join("<br>")}</p>`;
+  });
+
+  let html = blocks.filter(Boolean).join("");
+
+  // 4. 还原代码块
+  html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (_, i) => codeBlocks[Number(i)] || "");
+  return html;
+}
+
+// 渲染聊天消息时直接调这个函数（把 messageEl 换成你的气泡 DOM 元素）
+function renderMessageContent(messageEl, markdownText) {
+  if (!messageEl) return;
+  messageEl.innerHTML = parseMarkdown(markdownText);
+}
+
 function appendMessage(sender, text, files = []) {
   const row = document.createElement("div");
   row.className = `message-row ${sender}-row`;

@@ -1067,3 +1067,163 @@ select:focus-visible {
 #history-list li:hover {
   transform: translateX(2px);
 }
+
+/* ==========================================================================
+   NEBULA FULL UI ANIMATIONS
+   ========================================================================== */
+
+@keyframes nebulaFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nebulaPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nebulaSlideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 1. 欢迎页与建议卡片（交错入场） */
+#welcome-screen:not(.hidden) {
+  animation: nebulaFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.suggestions-grid .card {
+  animation: nebulaPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s ease,
+              border-color 0.2s ease;
+}
+
+.suggestions-grid .card:nth-child(1) { animation-delay: 0.05s; }
+.suggestions-grid .card:nth-child(2) { animation-delay: 0.12s; }
+.suggestions-grid .card:nth-child(3) { animation-delay: 0.19s; }
+
+.suggestions-grid .card:hover {
+  transform: translateY(-4px);
+}
+
+.suggestions-grid .card:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+/* 2. 侧边栏与历史列表 */
+#history-list li {
+  animation: nebulaSlideInLeft 0.24s ease both;
+  transition: background-color 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+}
+
+#history-list li:hover {
+  transform: translateX(4px);
+}
+
+.chat-action-btn {
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.chat-action-btn:hover {
+  transform: scale(1.15);
+}
+
+/* 3. 输入框、附件芯片与所有按钮 */
+#user-input,
+.input-box,
+.composer,
+.chat-input-wrapper {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+button,
+.dropdown-option,
+.custom-option {
+  transition: transform 0.15s ease, background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+#send-btn.is-generating {
+  animation: nebulaPopIn 0.2s ease both;
+}
+
+.file-chip {
+  animation: nebulaPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 4. 消息、代码块与生成图片 */
+.message-row {
+  animation: nebulaFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.message-avatar {
+  transition: transform 0.2s ease;
+}
+
+.message-row:hover .message-avatar {
+  transform: scale(1.06);
+}
+
+.code-box,
+.generated-image-card {
+  animation: nebulaPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.copy-btn:active,
+.generated-image-btn:active {
+  transform: scale(0.94);
+}
+
+/* 5. 下拉菜单与弹窗 */
+#unified-chooser.open .dropdown-menu,
+#action-dropdown.open .dropdown-menu,
+#custom-lang-select.open .custom-options {
+  animation: nebulaPopIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+#signup-modal:not(.hidden),
+#settings-modal:not(.hidden) {
+  animation: nebulaFadeUp 0.2s ease both;
+}
+
+#signup-modal:not(.hidden) > div,
+#settings-modal:not(.hidden) > div {
+  animation: nebulaPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 6. 冷却提示条 */
+#cooldown-banner:not(.hidden) {
+  animation: nebulaFadeUp 0.25s ease both;
+}
+
+/* 7. 系统减少动效偏好兜底 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

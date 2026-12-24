@@ -794,6 +794,7 @@ async function sendMessage() {
   currentAbortController = new AbortController();
   setGeneratingState(true);
   const aiBubble = appendMessage("nebula", "");
+aiBubble.innerHTML = `<div class="typing-indicator"><span></span><span></span><span></span></div>`;
 
   const hasImage = conversationHistory.some(
     (m) => Array.isArray(m.content) && m.content.some((p) => p?.type === "image_url")

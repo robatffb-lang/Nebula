@@ -563,6 +563,26 @@ function renderFormattedText(container, text) {
   }
 }
 
+async function typeWriterRender(container, fullText, signal) {
+  const stepMs = Math.max(8, TYPING_SPEED_MS || 20);
+  // 文本太长时自动加大每次吐出的字数，避免等太久
+  const chunkSize = fullText.length > 600 ? 6 : fullText.length > 200 ? 3 : 1;
+
+  for (let i = chunkSize; i < fullText.length; i += chunkSize) {
+    if (signal?.aborted) {
+      renderFormattedText(container, fullText.slice(0, i));
+      return fullText.slice(0, i);
+    }
+    renderFormattedText(container, fullText.slice(0, i));
+    messagesList.scrollTop = messagesList.scrollHeight;
+    await new Promise((resolve) => setTimeout(resolve, stepMs));
+  }
+
+  renderFormattedText(container, fullText);
+  messagesList.scrollTop = messagesList.scrollHeight;
+  return fullText;
+}
+
 function appendMessage(sender, text, files = []) {
   const row = document.createElement("div");
   row.className = `message-row ${sender}-row`;
@@ -851,10 +871,13 @@ aiBubble.innerHTML = `<div class="typing-indicator"><span></span><span></span><s
     const cleanFinal = removeThinkingBlocks(fullText);
     if (!cleanFinal) throw new Error("AI returned an empty response.");
 
-    renderFormattedText(aiBubble, cleanFinal);
-    messagesList.scrollTop = messagesList.scrollHeight;
+    const shownText = await typeWriterRender(
+      aiBubble,
+      cleanFinal,
+      currentAbortController.signal
+    );
 
-    conversationHistory.push({ role: "assistant", content: cleanFinal });
+    conversationHistory.push({ role: "assistant", content: shownText });
     saveCurrentChat();
 
     if (activeModel !== "mini-x") {

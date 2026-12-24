@@ -800,100 +800,32 @@ async function sendMessage() {
   );
 
   try {
-    const response = await fetch(API_ENDPOINT, {
-      method: "POST",
-      signal: currentAbortController.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are Nebula, a helpful AI assistant capable of analyzing text and images directly. Answer accurately and concisely.",
-          },
-          ...conversationHistory,
-        ],
-        model: hasImage ? "vision" : activeModel,
-        modifiers: Array.from(activeModifiers),
-      }),
-    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error?.message || err.error || `HTTP ${response.status}`);
+    }
 
     const contentType = response.headers.get("content-type") || "";
-let fullText = "";
+    let fullText = "";
 
-if (contentType.includes("application/json")) {
-  const data = await response.json();
-  fullText =
-    data.text ??
-    data.response ??
-    data.content ??
-    data.message ??
-    data.choices?.[0]?.message?.content ??
-    "";
-} else if (response.body) {
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let isSse = contentType.includes("text/event-stream");
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    const chunkText = decoder.decode(value, { stream: true });
-
-    if (!isSse && chunkText.includes("data: ")) {
-      isSse = true;
+    if (contentType.includes("application/json")) {
+      const data = await response.json();
+      fullText =
+        data.text ??
+        data.response ??
+        data.content ??
+        data.message ??
+        data.error ??
+        "";
+    } else {
+      fullText = await response.text();
     }
 
-    if (!isSse) {
-      fullText += chunkText;
-      renderFormattedText(aiBubble, removeThinkingBlocks(fullText));
-      messagesList.scrollTop = messagesList.scrollHeight;
-      continue;
-    }
-
-    buffer += chunkText;
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || "";
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data:")) continue;
-      const payload = trimmed.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      try {
-        const parsed = JSON.parse(payload);
-        const delta =
-          parsed?.choices?.[0]?.delta?.content ??
-          parsed?.choices?.[0]?.message?.content ??
-          parsed?.content ??
-          parsed?.text ??
-          "";
-        if (typeof delta === "string") {
-          fullText += delta;
-          renderFormattedText(aiBubble, removeThinkingBlocks(fullText));
-        }
-      } catch {
-        fullText += payload;
-      }
-    }
-  }
-
-  const tail = decoder.decode();
-  if (tail && !isSse) {
-    fullText += tail;
-  }
-}
+    const cleanFinal = removeThinkingBlocks(fullText);
     if (!cleanFinal) throw new Error("AI returned an empty response.");
 
-    // Smoothly finish rendering without double-intervals
-    let idx = Math.min(aiBubble.textContent.length, cleanFinal.length);
-    while (idx < cleanFinal.length) {
-      idx = Math.min(cleanFinal.length, idx + 12);
-      renderFormattedText(aiBubble, cleanFinal.slice(0, idx));
-      await new Promise((r) => setTimeout(r, TYPING_SPEED_MS));
-    }
     renderFormattedText(aiBubble, cleanFinal);
+    messagesList.scrollTop = messagesList.scrollHeight;
 
     conversationHistory.push({ role: "assistant", content: cleanFinal });
     saveCurrentChat();
